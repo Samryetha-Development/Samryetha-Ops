@@ -138,20 +138,24 @@ jobs:
           file dist/kernel
           sha256sum dist/kernel > dist/kernel.sha256
 
-      - name: Smoke test (boots with no config and serves /healthz)
+      - name: Smoke test (health and loopback heap profile)
         # 没有 deploy.yaml 时内核应以"救援模式"启动，但 HTTP 面必须可用。
         # 这验证的是二进制真的能跑起来，而不是"编译通过"。
         run: |
           tmp=$(mktemp -d)
-          KERNEL_ROOT="$tmp" ./dist/kernel -listen 127.0.0.1:3031 >/tmp/kernel.log 2>&1 & pid=$!
+          KERNEL_ROOT="$tmp" KERNEL_PPROF_PORT=6060 ./dist/kernel -listen 127.0.0.1:3031 >/tmp/kernel.log 2>&1 & pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
           for i in $(seq 1 10); do
             curl -fsS -o /dev/null http://127.0.0.1:3031/healthz && break || sleep 0.5
           done
           code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3031/healthz || true)
-          kill "$pid" 2>/dev/null || true
           cat /tmp/kernel.log
           [ "$code" = "200" ] || { echo "内核 healthz 未返回 200（got $code）"; exit 1; }
-          curl -s http://127.0.0.1:3031/api/kernel/meta || true
+          curl -fsS 'http://127.0.0.1:6060/debug/pprof/heap?gc=1' -o "$tmp/kernel.heap.pb.gz"
+          go tool pprof -top -inuse_space "$tmp/kernel.heap.pb.gz"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:6060/debug/pprof/cmdline)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: example.invalid' http://127.0.0.1:6060/debug/pprof/heap)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3031/debug/pprof/heap)" != 200
           echo "smoke ok"
 
       - uses: actions/upload-artifact@v4

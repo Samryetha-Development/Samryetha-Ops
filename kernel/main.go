@@ -155,6 +155,8 @@ func main() {
 	)
 	flag.Parse()
 
+	configureHeapProfiler(os.Getenv("KERNEL_PPROF_PORT"))
+
 	dataDir := filepath.Join(*root, "var")
 	opts := boot.Options{Root: *root, DataDir: dataDir, ForceRescue: *rescue}
 

@@ -95,6 +95,17 @@ redirect_uri:https://status.samryetha.com/update/callback
 - **审计**：谁在何时执行了什么操作
 - **实时**：WebSocket 推送状态变化（断开自动回退轮询，页面右上角显示「实时/轮询」）
 
+## Kernel 堆诊断
+
+为 Kernel 进程设置 `KERNEL_PPROF_PORT=6060` 并重启后，可在服务器本机抓取堆快照：
+
+```bash
+curl -fsS 'http://127.0.0.1:6060/debug/pprof/heap?gc=1' -o kernel.heap.pb.gz
+go tool pprof -top -inuse_space kernel.heap.pb.gz
+```
+
+诊断端口仅绑定 IPv4 回环地址，只提供 heap profile。未设置 `KERNEL_PPROF_PORT` 时默认关闭。
+
 ## 设计说明
 
 - **零停机**：构建到临时目录，产物校验通过才原子替换 + pm2 滚动重启；失败自动回滚。
